@@ -24,7 +24,7 @@ const isPrivilegedRequest = (authHeader) => {
   }
 };
 
-export const cachePublic = (seconds = 300, staleSeconds = 600) => (req, res, next) => {
+export const cachePublic = (seconds = 3600, staleSeconds = 86400) => (req, res, next) => {
   if (isPrivilegedRequest(req.headers.authorization)) {
     res.set('Cache-Control', 'no-store');
     return next();

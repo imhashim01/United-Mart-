@@ -5,7 +5,6 @@ import helmet from 'helmet';
 import rateLimit from 'express-rate-limit';
 import mongoSanitize from 'express-mongo-sanitize';
 import morgan from 'morgan';
-import compression from 'compression';
 import dotenv from 'dotenv';
 
 import authRoutes from './src/modules/auth/routes/authRoutes.js';
@@ -39,16 +38,11 @@ export const createApp = () => {
   app.set('trust proxy', 1);
 
 app.use(helmet());
-app.use(compression());
 
-if (process.env.NODE_ENV !== 'test') {
-  app.use(
-    morgan(
-      process.env.NODE_ENV === 'production'
-        ? 'combined'
-        : 'dev'
-    )
-  );
+// Request logging only outside production (and tests) — Vercel already
+// logs every request, and per-request logging costs function CPU.
+if (process.env.NODE_ENV !== 'production' && process.env.NODE_ENV !== 'test') {
+  app.use(morgan('dev'));
 }
 
 const allowedOrigins = [

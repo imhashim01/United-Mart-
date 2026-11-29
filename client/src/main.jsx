@@ -6,7 +6,7 @@ import App from "./App.jsx";
 import ErrorBoundary from "./components/ErrorBoundary.jsx";
 import "./styles/index.css";
 import { useAuthStore } from "./features/auth/hooks/useAuth.js";
-import { loadProducts, loadCategories, loadBrands } from "./data/productsData.js";
+import { loadCategories, loadBrands } from "./data/productsData.js";
 import { loadSettings } from "./data/settingsData.js";
 
 if ("serviceWorker" in navigator && import.meta.env.PROD) {
@@ -25,14 +25,12 @@ function AuthBootstrap() {
     hydrate();
     // Categories, brands, and settings are small — the site shell (nav,
     // footer, homepage layout) only needs these to render correctly.
-    // Products (800+) load in the background instead of blocking the
-    // whole app — pages that need them use useProductsQuery() and show
-    // their own loading state, rather than the entire site waiting on
-    // every product downloading first.
+    // The full product catalog is not fetched here — pages that need it
+    // (the Shop page via useProductsQuery, homepage sections, category,
+    // product and wishlist pages) each request their own products.
     Promise.all([loadCategories(), loadBrands(), loadSettings()]).finally(() => {
       setShellReady(true);
     });
-    loadProducts();
   }, [hydrate]);
 
   if (!shellReady) {
