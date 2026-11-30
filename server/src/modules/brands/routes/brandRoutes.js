@@ -16,8 +16,8 @@ import { createBrandSchema, listBrandsQuerySchema, updateBrandSchema } from '../
 
 const router = Router();
 
-router.get('/', cachePublic(60), validate(listBrandsQuerySchema, 'query'), listBrands);
-router.get('/:id', cachePublic(120), getBrand);
+router.get('/', cachePublic(), validate(listBrandsQuerySchema, 'query'), listBrands);
+router.get('/:id', cachePublic(), getBrand);
 
 router.use(protect, authorize('admin', 'manager'));
 router.post('/', validate(createBrandSchema), createBrand);

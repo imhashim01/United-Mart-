@@ -8,7 +8,7 @@ import { cachePublic } from '../../../middlewares/cachePublic.js';
 const router = Router();
 
 // Public — the storefront needs this (delivery fee, minimum order) without being logged in.
-router.get('/', cachePublic(60), getSettings);
+router.get('/', cachePublic(600), getSettings);
 
 router.use(protect, authorize('admin', 'manager'));
 router.patch('/', validate(updateSettingsSchema), updateSettings);

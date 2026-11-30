@@ -1,12 +1,15 @@
-import { useState, useRef, useEffect, useMemo } from "react";
+import { useState, useRef, useEffect } from "react";
 import { useNavigate } from "react-router-dom";
 import { motion, AnimatePresence } from "framer-motion";
-import { Search, Clock, X, TrendingUp, ArrowUpRight } from "lucide-react";
-import { getProducts } from "../../../data/productsData";
+import { useQuery } from "@tanstack/react-query";
+import { Search, Clock, X, TrendingUp, ArrowUpRight, Loader2 } from "lucide-react";
+import { fetchSearchSuggestions } from "../../../data/homeSectionsApi";
 import { useSearchStore } from "../../../store/searchStore";
 import { formatPrice } from "../../../utils/formatCurrency";
 
 const TRENDING = ["Sindhri Mangoes", "Basmati Rice", "Fresh Eggs", "Olive Oil"];
+const MIN_SUGGESTION_CHARS = 2;
+const SUGGESTION_DEBOUNCE_MS = 300;
 
 export default function SearchBar({ variant = "desktop", onNavigate }) {
   const [query, setQuery] = useState("");
@@ -17,13 +20,26 @@ export default function SearchBar({ variant = "desktop", onNavigate }) {
   const addToHistory = useSearchStore((s) => s.addToHistory);
   const removeFromHistory = useSearchStore((s) => s.removeFromHistory);
 
-  const suggestions = useMemo(() => {
-    if (!query.trim()) return [];
-    const q = query.toLowerCase();
-    return getProducts()
-      .filter((p) => p.name.toLowerCase().includes(q) || p.category.toLowerCase().includes(q) || p.brand.toLowerCase().includes(q))
-      .slice(0, 6);
-  }, [query]);
+  // Suggestions come from the API (a few matching products), searched only
+  // once typing pauses — the full catalog is never loaded for this.
+  const trimmedQuery = query.trim();
+  const [debouncedQuery, setDebouncedQuery] = useState("");
+  useEffect(() => {
+    const timer = setTimeout(() => setDebouncedQuery(trimmedQuery), SUGGESTION_DEBOUNCE_MS);
+    return () => clearTimeout(timer);
+  }, [trimmedQuery]);
+
+  const searchTerm = debouncedQuery.toLowerCase();
+  const canSuggest = trimmedQuery.length >= MIN_SUGGESTION_CHARS;
+  const { data: suggestionData, isFetching, isError } = useQuery({
+    queryKey: ["search-suggestions", searchTerm],
+    queryFn: () => fetchSearchSuggestions(searchTerm),
+    enabled: searchTerm.length >= MIN_SUGGESTION_CHARS,
+    staleTime: 5 * 60 * 1000,
+  });
+  // Waiting for the pause in typing, or for the request to come back.
+  const isSearching = canSuggest && (debouncedQuery !== trimmedQuery || (isFetching && !suggestionData));
+  const suggestions = canSuggest && !isSearching ? suggestionData ?? [] : [];
 
   useEffect(() => {
     const handleClickOutside = (e) => {
@@ -47,7 +63,9 @@ export default function SearchBar({ variant = "desktop", onNavigate }) {
     runSearch(query);
   };
 
-  const showDropdown = open && (suggestions.length > 0 || (!query.trim() && (history.length > 0 || true)));
+  // Every state has something to show: history/trending, a hint, loading,
+  // suggestions, or "no results".
+  const showDropdown = open;
 
   return (
     <div ref={containerRef} className="relative w-full">
@@ -99,7 +117,7 @@ export default function SearchBar({ variant = "desktop", onNavigate }) {
                     }}
                     className="w-full flex items-center gap-3 px-2 py-2 rounded-[var(--radius-sm)] hover:bg-linen-50 transition-colors text-left"
                   >
-                    <img src={p.images[0]} alt="" className="h-10 w-10 rounded-[var(--radius-sm)] object-cover shrink-0" />
+                    <img src={p.images?.[0]} alt="" className="h-10 w-10 rounded-[var(--radius-sm)] object-cover shrink-0" />
                     <div className="flex-1 min-w-0">
                       <p className="text-sm font-medium text-charcoal-900 truncate">{p.name}</p>
                       <p className="text-xs text-charcoal-600">{p.category}</p>
@@ -173,9 +191,24 @@ export default function SearchBar({ variant = "desktop", onNavigate }) {
               </div>
             )}
 
-            {query.trim() && suggestions.length === 0 && (
+            {trimmedQuery && !canSuggest && (
+              <div className="p-4 text-center">
+                <p className="text-sm text-charcoal-600">Keep typing to see suggestions…</p>
+              </div>
+            )}
+
+            {isSearching && (
+              <div className="p-4 flex items-center justify-center gap-2 text-sm text-charcoal-600">
+                <Loader2 size={15} className="animate-spin" />
+                Searching…
+              </div>
+            )}
+
+            {canSuggest && !isSearching && suggestions.length === 0 && (
               <div className="p-6 text-center">
-                <p className="text-sm text-charcoal-600">No products match &quot;{query}&quot;</p>
+                <p className="text-sm text-charcoal-600">
+                  {isError ? "Couldn't load suggestions — press Enter to search." : <>No products match &quot;{query}&quot;</>}
+                </p>
               </div>
             )}
           </motion.div>

@@ -21,10 +21,10 @@ import {
 
 const router = Router();
 
-router.get('/', cachePublic(60), validate(listCategoriesQuerySchema, 'query'), listCategories);
-router.get('/tree', cachePublic(60), getCategoryTree);
-router.get('/slug/:slug', cachePublic(120), getCategoryBySlug);
-router.get('/:id', cachePublic(120), getCategory);
+router.get('/', cachePublic(), validate(listCategoriesQuerySchema, 'query'), listCategories);
+router.get('/tree', cachePublic(), getCategoryTree);
+router.get('/slug/:slug', cachePublic(), getCategoryBySlug);
+router.get('/:id', cachePublic(), getCategory);
 
 router.use(protect, authorize('admin', 'manager'));
 router.post('/', validate(createCategorySchema), createCategory);

@@ -18,3 +18,12 @@ export const fetchBestSellers = () => fetchLightProducts({ isBestSeller: true, l
 export const fetchTodaysDeals = () => fetchLightProducts({ isTodaysDeal: true, limit: 6 });
 export const fetchProductsByCategory = (categoryId, limit = 200) =>
   fetchLightProducts({ category: categoryId, limit });
+
+// Header search-box suggestions — a handful of matches with only the fields
+// the dropdown shows, so typing never pulls the full catalog.
+const SUGGESTION_FIELDS = "name,slug,price,discountPrice,images,category,brand";
+export const fetchSearchSuggestions = async (term) => {
+  const { data } = await api.get("/products", { params: { search: term, limit: 6, fields: SUGGESTION_FIELDS } });
+  const rawList = data?.data ?? [];
+  return rawList.map((p, i) => normalizeProduct(mapApiProduct(p), `suggestion-${i + 1}`));
+};
