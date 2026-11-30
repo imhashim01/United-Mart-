@@ -1,3 +1,19 @@
+export const escapeRegex = (value) => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
+export const getSearchTerm = (queryString) => (queryString.search || queryString.keyword || '').trim();
+
+// Same page/limit rules as ApiFeatures.paginate(), for callers that page
+// through an already-sorted list themselves.
+export const getPagination = (queryString) => {
+  const page = Math.max(parseInt(queryString.page, 10) || 1, 1);
+  // Ceiling raised from 100: the storefront fetches the full ~700-product
+  // catalog in as few round trips as possible (fewer requests means fewer
+  // chances of hitting a cold Vercel serverless instance). Revisit this
+  // number if the catalog grows enough that a single page gets heavy.
+  const limit = Math.min(parseInt(queryString.limit, 10) || 20, 1000);
+  return { page, limit, skip: (page - 1) * limit };
+};
+
 // Helper for building filtering, sorting, field-selection and pagination on top of a Mongoose Query.
 export class ApiFeatures {
   constructor(query, queryString) {
@@ -18,10 +34,12 @@ export class ApiFeatures {
   }
 
   search(fields = []) {
-    const term = this.queryString.search || this.queryString.keyword;
+    const term = getSearchTerm(this.queryString);
     if (term && fields.length) {
-      const regex = new RegExp(term.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i');
-      this.query = this.query.find({ $or: fields.map((field) => ({ [field]: regex })) });
+      const regex = new RegExp(escapeRegex(term), 'i');
+      // Wrapped in $and: chaining a bare $or onto a query that already has
+      // one (e.g. the category filter) would merge them into a single $or.
+      this.query = this.query.find({ $and: [{ $or: fields.map((field) => ({ [field]: regex })) }] });
     }
     return this;
   }
@@ -47,13 +65,7 @@ export class ApiFeatures {
   }
 
   paginate() {
-    const page = Math.max(parseInt(this.queryString.page, 10) || 1, 1);
-    // Ceiling raised from 100: the storefront fetches the full ~700-product
-    // catalog in as few round trips as possible (fewer requests means fewer
-    // chances of hitting a cold Vercel serverless instance). Revisit this
-    // number if the catalog grows enough that a single page gets heavy.
-    const limit = Math.min(parseInt(this.queryString.limit, 10) || 20, 1000);
-    const skip = (page - 1) * limit;
+    const { page, limit, skip } = getPagination(this.queryString);
 
     this.query = this.query.skip(skip).limit(limit);
     this.pagination = { page, limit };

@@ -120,7 +120,10 @@ export default function SearchBar({ variant = "desktop", onNavigate }) {
                     <img src={p.images?.[0]} alt="" className="h-10 w-10 rounded-[var(--radius-sm)] object-cover shrink-0" />
                     <div className="flex-1 min-w-0">
                       <p className="text-sm font-medium text-charcoal-900 truncate">{p.name}</p>
-                      <p className="text-xs text-charcoal-600">{p.category}</p>
+                      <p className="text-xs text-charcoal-600">
+                        {p.category}
+                        {!p.inStock && <span className="ml-1.5 font-semibold text-danger-600">· Out of stock</span>}
+                      </p>
                     </div>
                     <span className="text-sm font-semibold text-charcoal-900 tabular-nums shrink-0">
                       {formatPrice(p.price)}

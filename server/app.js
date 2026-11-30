@@ -73,13 +73,32 @@ app.use(express.json({ limit: '10mb' }));
 app.use(express.urlencoded({ extended: true, limit: '10mb' }));
 app.use(mongoSanitize());
 
-  const limiter = rateLimit({
-    windowMs: Number(process.env.RATE_LIMIT_WINDOW_MS || 15 * 60 * 1000),
-    max: Number(process.env.RATE_LIMIT_MAX_REQUESTS || 200),
-    standardHeaders: true,
-    legacyHeaders: false,
-  });
-  app.use(limiter);
+  // Reads (GET/HEAD outside /auth) get a much higher limit than auth and
+  // write requests: many mobile customers share one carrier IP, and a
+  // single visitor browsing the store makes dozens of reads. Each limiter
+  // keeps its own count, so heavy browsing never uses up the write budget.
+  const rateLimitWindowMs = Number(process.env.RATE_LIMIT_WINDOW_MS || 15 * 60 * 1000);
+  const isReadRequest = (req) =>
+    (req.method === 'GET' || req.method === 'HEAD') && !req.path.startsWith(`${API_PREFIX}/auth`);
+
+  app.use(
+    rateLimit({
+      windowMs: rateLimitWindowMs,
+      max: Number(process.env.RATE_LIMIT_MAX_REQUESTS || 200),
+      standardHeaders: true,
+      legacyHeaders: false,
+      skip: isReadRequest,
+    })
+  );
+  app.use(
+    rateLimit({
+      windowMs: rateLimitWindowMs,
+      max: Number(process.env.RATE_LIMIT_READ_MAX_REQUESTS || 500),
+      standardHeaders: true,
+      legacyHeaders: false,
+      skip: (req) => !isReadRequest(req),
+    })
+  );
 
   app.get('/health', (_req, res) => res.json({ status: 'ok', timestamp: new Date().toISOString() }));
 

@@ -1,7 +1,13 @@
 import Product from '../models/productModel.js';
 import Category from '../../categories/models/categoryModel.js';
 import { ApiError } from '../../../utils/ApiError.js';
-import { ApiFeatures, buildPaginationMeta } from '../../../utils/apiFeatures.js';
+import {
+  ApiFeatures,
+  buildPaginationMeta,
+  escapeRegex,
+  getPagination,
+  getSearchTerm,
+} from '../../../utils/apiFeatures.js';
 import { deleteFromCloudinary, uploadBufferToCloudinary } from '../../../config/cloudinary.js';
 
 const applyPriceRange = (query, { minPrice, maxPrice }) => {
@@ -10,6 +16,56 @@ const applyPriceRange = (query, { minPrice, maxPrice }) => {
   if (minPrice != null) priceFilter.$gte = Number(minPrice);
   if (maxPrice != null) priceFilter.$lte = Number(maxPrice);
   return { ...query, price: priceFilter };
+};
+
+const SEARCH_FIELDS = ['name', 'description', 'tags'];
+
+// Lower is better: name starts with the term, then the term as a whole word
+// in the name, then a word in the name starting with it (so a half-typed
+// "basm" still ranks "Basmati Rice" high), then a whole word in the
+// description or tags, then anything that merely contains it ("oil" in "Coils").
+const rankSearchMatch = (product, term) => {
+  const escaped = escapeRegex(term);
+  const name = product.name ?? '';
+  if (new RegExp(`^${escaped}`, 'i').test(name)) return 0;
+  const wholeWord = new RegExp(`\\b${escaped}\\b`, 'i');
+  if (wholeWord.test(name)) return 1;
+  if (new RegExp(`\\b${escaped}`, 'i').test(name)) return 2;
+  if (wholeWord.test(product.description ?? '') || (product.tags ?? []).some((tag) => wholeWord.test(tag))) return 3;
+  return 4;
+};
+
+// A search without an explicit sort is ordered by relevance. Which products
+// match is unchanged (substring match); only the order differs. Matches are
+// ranked on a few light fields, then only the requested page is loaded in
+// full, so the response shape is identical to a normal listing.
+const listProductsByRelevance = async (baseFilter, restQuery, term) => {
+  const candidates = await new ApiFeatures(Product.find(baseFilter), restQuery)
+    .filter()
+    .search(SEARCH_FIELDS)
+    .query.select('name description tags createdAt')
+    .lean();
+
+  const rankedIds = candidates
+    .map((product) => ({ product, rank: rankSearchMatch(product, term) }))
+    .sort((a, b) => a.rank - b.rank || new Date(b.product.createdAt) - new Date(a.product.createdAt))
+    .map(({ product }) => product._id.toString());
+
+  const { page, limit, skip } = getPagination(restQuery);
+  const pageIds = rankedIds.slice(skip, skip + limit);
+
+  const products = await new ApiFeatures(
+    Product.find({ _id: { $in: pageIds } })
+      .populate('category', 'name slug')
+      .populate('additionalCategories', 'name slug')
+      .populate('brand', 'name slug'),
+    restQuery
+  ).limitFields().query;
+
+  const position = new Map(pageIds.map((id, index) => [id, index]));
+  products.sort((a, b) => position.get(a._id.toString()) - position.get(b._id.toString()));
+
+  return { products, meta: buildPaginationMeta({ page, limit, total: rankedIds.length }) };
 };
 
 export const listProducts = async (queryString) => {
@@ -21,7 +77,11 @@ export const listProducts = async (queryString) => {
   // working the same way regardless of which list a product was added to.
   if (categoryId) baseFilter.$or = [{ category: categoryId }, { additionalCategories: categoryId }];
 
-  const countFeatures = new ApiFeatures(Product.find(baseFilter), restQuery).filter();
+  const searchTerm = getSearchTerm(restQuery);
+  if (searchTerm && !restQuery.sort) return listProductsByRelevance(baseFilter, restQuery, searchTerm);
+
+  // The count applies the search too, so `total` matches what's listed.
+  const countFeatures = new ApiFeatures(Product.find(baseFilter), restQuery).filter().search(SEARCH_FIELDS);
   const total = await Product.countDocuments(countFeatures.query.getFilter());
 
   const features = new ApiFeatures(
@@ -32,7 +92,7 @@ export const listProducts = async (queryString) => {
     restQuery
   )
     .filter()
-    .search(['name', 'description', 'tags'])
+    .search(SEARCH_FIELDS)
     .sort()
     .limitFields()
     .paginate();

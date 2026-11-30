@@ -21,7 +21,8 @@ export const fetchProductsByCategory = (categoryId, limit = 200) =>
 
 // Header search-box suggestions — a handful of matches with only the fields
 // the dropdown shows, so typing never pulls the full catalog.
-const SUGGESTION_FIELDS = "name,slug,price,discountPrice,images,category,brand";
+// stock and variants are needed for the in-stock flag to be computed correctly.
+const SUGGESTION_FIELDS = "name,slug,price,discountPrice,images,category,brand,stock,variants";
 export const fetchSearchSuggestions = async (term) => {
   const { data } = await api.get("/products", { params: { search: term, limit: 6, fields: SUGGESTION_FIELDS } });
   const rawList = data?.data ?? [];
